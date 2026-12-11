@@ -47,6 +47,16 @@ jobs:
       R2_ENDPOINT: https://${{ vars.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
       R2_BUCKET: ${{ vars.R2_BUCKET }}
       BACKUP_SENHA: ${{ secrets.BACKUP_SENHA }}
+      # Schemas do projeto copiados (D-142): portal (public, interno), regras de segurança (seguranca)
+      # e os demais sistemas no mesmo banco (ci, pesquisa, geoescola, atendimento).
+      SCHEMAS: public interno seguranca ci pesquisa geoescola atendimento
+      # Linhas de cada tabela desses schemas, "schema.tabela;linhas", usado na origem e na restauração.
+      CONTAGEM_SQL: >-
+        select format('%I.%I', table_schema, table_name),
+        (xpath('/row/c/text()', query_to_xml(format('select count(*) as c from %I.%I', table_schema, table_name), false, true, '')))[1]::text
+        from information_schema.tables
+        where table_type = 'BASE TABLE' and table_schema in ('public','interno','seguranca','ci','pesquisa','geoescola','atendimento')
+        order by 1
     steps:
       - name: Ambiente configurado?
         id: cfg
@@ -80,12 +90,13 @@ jobs:
           set -euo pipefail
           mkdir -p saida
           # Conteúdo do portal (schemas do projeto) e, só os dados, usuários do login e o índice do Storage.
-          pg_dump "$DB_URL" -Fc --no-owner --no-privileges -n public -n interno -f saida/banco.dump
+          args=(); for s in $SCHEMAS; do args+=(-n "$s"); done
+          pg_dump "$DB_URL" -Fc --no-owner --no-privileges "${args[@]}" -f saida/banco.dump
           pg_dump "$DB_URL" -Fc --data-only -t auth.users -t auth.identities -t storage.buckets -t storage.objects -f saida/auth-storage.dump
           # Estrutura dessas tabelas (para recriá-las num Postgres comum, no teste e numa emergência).
           pg_dump "$DB_URL" --schema-only --no-owner --no-privileges -t auth.users -t auth.identities -t storage.buckets -t storage.objects -f saida/auth-storage-estrutura.sql
           # Contagens na origem, para conferir a restauração.
-          psql "$DB_URL" -At -F ';' -c "select 'municipios', count(*) from public.municipios union all select 'publicacoes', count(*) from public.publicacoes union all select 'documentos', count(*) from public.documentos union all select 'paginas', count(*) from public.paginas union all select 'midias', count(*) from public.midias union all select 'redirecionamentos', count(*) from public.redirecionamentos union all select 'auditoria', count(*) from public.auditoria union all select 'membros', count(*) from public.membros union all select 'perfis', count(*) from public.perfis" > saida/contagens.txt
+          psql "$DB_URL" -At -F ';' -v ON_ERROR_STOP=1 -c "$CONTAGEM_SQL" > saida/contagens.txt
           cat saida/contagens.txt
           ls -la saida
 
@@ -113,6 +124,7 @@ jobs:
             create role supabase_admin nologin; create role supabase_auth_admin nologin; create role supabase_storage_admin nologin;
             create schema extensions; create schema auth; create schema storage;
             create extension unaccent schema extensions; create extension pg_trgm schema extensions;
+            create extension pgcrypto schema extensions; create extension "uuid-ossp" schema extensions;
             create function auth.uid() returns uuid language sql stable as $$ select null::uuid $$;
             create function auth.role() returns text language sql stable as $$ select null::text $$;
             create function auth.jwt() returns jsonb language sql stable as $$ select null::jsonb $$;
@@ -130,7 +142,7 @@ jobs:
           # Confere as contagens.
           falhou=0
           while IFS=';' read -r tabela origem; do
-            restaurado=$(psql "$T" -At -c "select count(*) from public.$tabela")
+            restaurado=$(psql "$T" -At -c "select count(*) from $tabela" 2>/dev/null || echo "faltando")
             echo "$tabela: origem $origem, restaurado $restaurado"
             [ "$origem" = "$restaurado" ] || falhou=1
           done < saida/contagens.txt

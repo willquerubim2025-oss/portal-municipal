@@ -12,8 +12,8 @@ O backup extra existe para o caso de perder a conta ou o projeto do Supabase. O 
 
 ## Como funciona
 Workflow `.github/workflows/backup-banco.yml` (GitHub Actions), todo dia e sob demanda (*Actions → Backup do banco → Run workflow*):
-1. `pg_dump` (cliente 17, igual ao servidor) da produção. A homologação saiu da rotina em 11/12/2026 (D-142): a branch foi apagada em 20/10/2026 (D-105).
-2. Contagem de linhas das tabelas principais na origem.
+1. `pg_dump` (cliente 17, igual ao servidor) da produção, com todos os schemas do projeto: `public`, `interno`, `seguranca`, `ci`, `pesquisa`, `geoescola` e `atendimento` (lista em `SCHEMAS` no workflow; schema novo no banco entra ali). A homologação saiu da rotina em 11/12/2026 (D-142): a branch foi apagada em 20/10/2026 (D-105).
+2. Contagem de linhas de todas as tabelas desses schemas na origem.
 3. Criptografia (GPG, AES-256, senha `BACKUP_SENHA`) e envio para `s3://<bucket>/<ambiente>/<AAAA-MM-DD>/backup.tar.gpg` no R2.
 4. **Teste de restauração** num Postgres 17 descartável: restaura e compara as contagens. Se não bater, o workflow falha e o GitHub avisa por e-mail quem tem acesso ao repositório.
 
