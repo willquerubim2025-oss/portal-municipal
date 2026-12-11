@@ -1014,3 +1014,8 @@ Formato: **D-xx · data · decisão** → motivo → alternativas descartadas. D
 - Privacidade: antes do clique só a imagem de capa vem do YouTube (i.ytimg.com); o player só depois do clique.
 - **Ajuste (11/11/2026):** 4 telas à vista, todas do mesmo tamanho (clicar em qualquer uma abre o vídeo); a que sai pela esquerda some e volta pela direita; com 4 vídeos ou menos não gira (o William vai acrescentar mais). Seção mais baixa (computador ~990 → 700 px), título do bloco golpes menor. No celular aparecem 2 telas e as pontas das vizinhas.
 - **Ajuste 2 (11/11/2026, pedido do William):** volta o destaque do centro e passam a ser **5 telas à vista** girando em círculo: centro maior com borda amarela, vizinhas menores e as pontas menores ainda e mais apagadas; a da ponta esquerda passa para a ponta direita sem atravessar o carrossel. Clicar numa tela do lado gira até ela; a do centro abre o vídeo. Com mais de 5 vídeos, os outros esperam escondidos atrás. Seção com ~730 px no computador.
+
+**D-142 · 11/12/2026 · Backup do banco só da produção (pedido do William)**
+- **Situação:** a rotina "Backup do banco" falhava todo dia desde que a branch `homologacao` do Supabase foi apagada (D-105): o segredo `SUPABASE_DB_URL_HOMOLOGACAO` continuava preenchido e o job da homologação parava no `pg_dump` de um banco que não existe mais. O job da produção passava em todas as execuções (dump, envio ao R2 e teste de restauração).
+- **Mudança:** `backup-banco.yml` roda só `producao` (matriz e `DB_URL` sem homologação); `docs/12` atualizado.
+- O segredo `SUPABASE_DB_URL_HOMOLOGACAO` ficou sem uso e pode ser apagado em *Settings → Secrets and variables → Actions*. Se a homologação voltar a existir, recolocar o ambiente na matriz.
